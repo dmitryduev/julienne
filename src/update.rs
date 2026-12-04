@@ -189,6 +189,9 @@ pub fn update(check: bool) -> Result<String, String> {
     }
     let mut sh = std::process::Command::new("sh");
     sh.arg("-s").env(var("INSTALL_DIR"), &prefix).env(var("NO_MODIFY_PATH"), "1").stdin(Stdio::piped());
+    // Not handed on from the user's environment: with either of these set the installer writes no
+    // receipt, and an update that went well would be said to have gone wrong.
+    sh.env_remove(var("DISABLE_UPDATE")).env_remove(var("UNMANAGED_INSTALL"));
     let mut sh = sh.spawn().map_err(|e| format!("cannot run sh: {e}"))?;
     // a sh that stops before it has read the whole script has failed, whatever it says of itself
     let fed = sh.stdin.take().is_some_and(|mut stdin| stdin.write_all(&script).is_ok());
@@ -235,6 +238,7 @@ mod tests {
         assert_eq!(not_one.map(named), [const { None }; 5]);
         assert_eq!(named(r#"{"install_prefix":"/a"#), None, "a receipt that was cut off");
         assert_eq!(named(r#"{"install_prefix":7,"x":"/a"}"#), None, "the text of the next key is not its");
+        assert_eq!(named(r#"{"install_prefix":{"x":"/a"}}"#), None, "nor is a key a level down");
         // the version is the tool's, wherever dist's own stands: as 0.32.0 writes a receipt, and as 0.34.0
         let old = r#"{"install_prefix":"/a","provider":{"version":"0.32.0"},"version":"1.2.3"}"#;
         let new = r#"{"version":"1.2.3","provider":{"version":"0.34.0"},"binaries":["v"]}"#;
@@ -259,12 +263,19 @@ mod tests {
         assert_eq!(latest_tag(&answer.replace("/releases/tag/", "/tag/")), None);
         assert_eq!(latest_tag("HTTP/2 404 \r\nserver: GitHub.com\r\n\r\n"), None);
         // (the last seven are versions but for one character, which only the list of characters stops;
-        // and a version of 65 characters is too long to be one)
+        // and a version of 65 characters is too long to be one, which one of 64 is not)
         let odd = "nightly|v1||v0.1.1/../../evil|v0.1.1?x=1|v0.1.1 x|v1.0.0;rm -rf ~|\
                    v0.1.1-rc/../../evil|v0.1.1-rc?x=1|v0.1.1-rc 2|v0.1.1-$(id)|v0.1.1-rc_1|v0.1.1-rc?|v0.1.1-ré";
         let long = format!("v0.1.1-{}", "a".repeat(58));
         for odd in odd.split('|').chain([long.as_str()]) {
             assert_eq!(latest_tag(&answer.replace("v0.1.1", odd)), None, "{odd}");
+        }
+        assert_eq!(latest_tag(&answer.replace("v0.1.1", &long[..64])).as_deref(), Some(&long[..64]));
+        // the list of characters is short: of ASCII, the letters, the digits and .-+ (a line feed is not
+        // tried: it ends the header's line, and the tag with it)
+        let stops = |c: &char| !(c.is_ascii_alphanumeric() || ".-+\n".contains(*c));
+        for c in (0..128u8).map(char::from).filter(stops) {
+            assert_eq!(latest_tag(&answer.replace("v0.1.1", &format!("v0.1.1-rc{c}1"))), None, "{c:?}");
         }
     }
 

@@ -34,9 +34,9 @@ fn here() -> &'static Path {
 /// A scene: a folder of the test's own under the build's temporary folder, with the two stand-ins in
 /// `bin`, an empty `tmp`, and in `config` the receipt of an installer that installed into `receipt_for`.
 /// Four files in it say what happens next: `latest` (the tag GitHub names, or none), `download` (what
-/// becomes of the download: ok, 404, page, note, cut, big), `ending` (the installer's exit status, or deaf: gone
-/// before it has read anything, saying all is well) and `installs` (the version its receipt will name, or
-/// nothing: it writes none).
+/// becomes of the download: ok, 404, page, note, cut, big), `ending` (the installer's exit status, or
+/// deaf: gone before it has read anything, saying all is well) and `installs` (the version its receipt
+/// will name, which may be empty, or nothing: it writes none).
 /// `calls` is where the stand-ins write down how they were started, and `given` is what sh was handed.
 fn scene(name: &str, receipt_for: Option<&Path>) -> PathBuf {
     use std::os::unix::fs::PermissionsExt;
@@ -83,13 +83,15 @@ read -r installs < '{home}/installs'
 echo "sh $* {dir}=${dir} {quiet}=${quiet}" >> '{home}/calls'
 while IFS= read -r line; do printf '%s\n' "$line"; done > '{home}/given'
 [ "$ending" = 0 ] || exit "$ending"
-[ "$installs" = nothing ] && exit 0
+[ "$installs" = nothing ] || [ "${no_update}${unmanaged}" ] && exit 0
 printf '{{"install_layout":"flat","install_prefix":"%s","provider":{{"version":"0.32.0"}},"version":"%s"}}' \
     "${dir}" "$installs" > "${{XDG_CONFIG_HOME:-$HOME/.config}}/{NAME}/{NAME}-receipt.json"
 "#,
         home = home.display(),
         dir = var("INSTALL_DIR"),
-        quiet = var("NO_MODIFY_PATH")
+        quiet = var("NO_MODIFY_PATH"),
+        no_update = var("DISABLE_UPDATE"),
+        unmanaged = var("UNMANAGED_INSTALL")
     );
     for (program, script) in [("curl", curl), ("sh", sh)] {
         let program = home.join("bin").join(program);
@@ -110,6 +112,9 @@ fn run_at(program: &Path, home: &Path, args: &[&str], more: &[(&str, &str)]) -> 
     command.env("XDG_CONFIG_HOME", home.join("config"));
     // a tool that can change something outside its own folders has a lock for its tests, named like this
     command.env(var("LOCK_DESKTOP"), "1");
+    // what makes dist's installer write no receipt, as somebody who installed that way may still have it
+    // set: the stand-in for sh writes none either if it gets to hear of one of them
+    command.env(var("DISABLE_UPDATE"), "1").env(var("UNMANAGED_INSTALL"), home.join("bin"));
     let out = command.envs(more.iter().copied()).output().unwrap();
     (out.status.code(), String::from_utf8(out.stdout).unwrap(), String::from_utf8(out.stderr).unwrap())
 }
@@ -280,14 +285,15 @@ fn update_downloads_the_installer_and_then_hands_it_to_sh() {
     assert!(err.contains("the installer of v99.0.0 did not finish"), "{err}");
     // The installer says all is well, and the receipt does not: the release named v99.0.0 held the files
     // of another version, an earlier one or a later; or the installer wrote no receipt, and the one of the
-    // run before is still there. The update is not said to be done.
-    for (installs, names) in [("0.0.9", "0.0.9"), ("nothing", "0.0.9"), ("100.0.0", "100.0.0")] {
+    // run before is still there; or its receipt names no version at all. The update is not said to be done.
+    let receipts = [("0.0.9", "0.0.9"), ("nothing", "0.0.9"), ("100.0.0", "100.0.0"), ("", "no version")];
+    for (installs, names) in receipts {
         next(&home, "v99.0.0", "ok", "0");
         std::fs::write(home.join("installs"), installs).unwrap();
         let (code, said, err) = run(&home, &["update"]);
-        assert_eq!((code, said.as_str()), (Some(1), ""), "{installs}: {err}");
+        assert_eq!((code, said.as_str()), (Some(1), ""), "{installs:?}: {err}");
         let why = format!("the installer of v99.0.0 ran, but its receipt names {names}: ");
-        assert!(err.contains(&why) && err.ends_with(&look), "{installs}: {err}");
+        assert!(err.contains(&why) && err.ends_with(&look), "{installs:?}: {err}");
     }
     assert_eq!(files(&home), before);
     std::fs::remove_dir_all(&home).unwrap();
