@@ -1,0 +1,41 @@
+[package]
+name = "julienne"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.92"
+license = "MIT"
+authors = ["Dmitry Duev"]
+description = "Julia sets, hunted and pressed into wallpapers, with a terminal explorer"
+repository = "https://github.com/dmitryduev/julienne"
+readme = "README.md"
+keywords = ["fractal", "julia-set", "wallpaper", "tui", "ratatui"]
+categories = ["command-line-utilities", "graphics", "mathematics"]
+exclude = ["/docs/img", "/.github"]
+# Not on crates.io: the name `julienne` belongs to another crate there (a text chunker).
+publish = false
+
+[dependencies]
+clap = { version = "4.6", features = ["derive"] }
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
+ratatui = "0.30"
+rayon = "1.12"
+serde = { version = "1.0.229", features = ["derive"] }
+# float_roundtrip: without it serde_json may read a 17-digit decimal one ulp off, and then a recipe
+# is not the recipe that was written (tests/recipe.rs)
+serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
+
+[profile.dev]
+debug = "line-tables-only"
+opt-level = 1 # a fractal at opt-level 0 is a slideshow
+
+[profile.release]
+debug = "line-tables-only"
+
+# The profile that 'dist' builds with: what is shipped. The release profile keeps line tables,
+# for profiling a build of one's own; a shipped binary carries no debug info. Symbol names stay,
+# so a backtrace in a bug report still names its functions.
+[profile.dist]
+inherits = "release"
+lto = "thin"
+debug = false
+strip = "debuginfo"

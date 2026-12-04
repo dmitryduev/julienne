@@ -1,0 +1,6 @@
+#!/bin/sh
+# A stand-in for osascript, the program julienne sets the desktop picture with.
+# The tests put this folder first on the PATH of everything they run, themselves included, so
+# that a bug which starts "osascript" starts this: it changes nothing, and leaves a mark in the
+# file JULIENNE_STAND_IN_MARK names, which the tests look for.
+echo "osascript $*" >> "${JULIENNE_STAND_IN_MARK:-/dev/null}"

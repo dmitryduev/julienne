@@ -1,0 +1,32 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+      # pinned to the crate's rust-version: a newer clippy brings new lints and fails -D warnings
+      - run: rustup toolchain install 1.92 --profile minimal --component rustfmt,clippy && rustup default 1.92
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      # uv runs the numpy referee, which otherwise prints SKIP and passes;
+      # JULIENNE_REQUIRE_NUMPY makes that skip a failure here, and JULIENNE_REQUIRE_PTY does the
+      # same for the test that needs python3 to run the explorer in a pseudo-terminal
+      - run: pipx install uv
+      # release: the oracles render, score and search
+      - run: cargo test --locked --release
+        env:
+          JULIENNE_REQUIRE_NUMPY: 1
+          JULIENNE_REQUIRE_PTY: 1

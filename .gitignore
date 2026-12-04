@@ -1,0 +1,8 @@
+/target*
+/out
+/julienne.png
+*.snap.new
+.DS_Store
+__pycache__/
+*.pyc
+/.venv

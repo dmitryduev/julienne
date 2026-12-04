@@ -1,0 +1,18 @@
+julienne bench --repeats 7
+Apple M4 Max, 16 threads; built with --release from the source as it stood at the time
+started 2026-12-01 13:58:18 UTC, load averages (1, 5, 15 minutes) before: 2.85 22.81 29.57
+finished 13:59:02, load averages after: 14.52 23.34 29.43 (the run itself uses every core)
+What follows is what the command printed, unedited.
+
+pixel-iterations per second, z^2 + c at c = -0.123 + 0.745i, 1600 x 1034, 1000 iterations
+                        one thread      16 threads
+one orbit at a time          486 M          5099 M
+eight in lockstep           1203 M         11352 M
+one at a time, with DE       390 M          4098 M
+lockstep, with DE            967 M          9347 M
+5120 x 2880, 2 x 2 samples per pixel, with DE: 0.60 s
+hunt: 696 candidates per second (55 cells after 4096)
+explorer, cursor moving, frames per second (both panels redone every frame)
+  half-blocks  80 x 24      736
+  half-blocks 200 x 60      219
+  kitty pixels, 200 x 60 cells in a 3456 x 2234 window       50
